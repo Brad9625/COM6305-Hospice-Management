@@ -7,7 +7,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.hospicemanagement.ui.AppointmentScreen
 import com.example.hospicemanagement.ui.LoginScreen
 import com.example.hospicemanagement.ui.PatientRegistrationScreen
 import com.example.hospicemanagement.ui.theme.HospiceManagementTheme
@@ -28,16 +32,24 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HospiceApp(patientViewModel: PatientViewModel = viewModel()) {
     val role by patientViewModel.currentRole.collectAsState()
+    var showAppointments by remember(role) { mutableStateOf(false) }
     if (role == null) {
-        LoginScreen(
-            viewModel = patientViewModel,
-            onSignedIn = { }
-        )
+        LoginScreen(viewModel = patientViewModel, onSignedIn = { })
     } else {
-        PatientRegistrationScreen(
-            role = role!!,
-            onSignOut = patientViewModel::signOut,
-            patientViewModel = patientViewModel
-        )
+        val signedInRole = role ?: return
+        if (showAppointments && signedInRole.canManageAppointments) {
+            AppointmentScreen(
+                role = signedInRole,
+                patientViewModel = patientViewModel,
+                onBack = { showAppointments = false }
+            )
+        } else {
+            PatientRegistrationScreen(
+                role = signedInRole,
+                onSignOut = patientViewModel::signOut,
+                onOpenAppointments = { showAppointments = true },
+                patientViewModel = patientViewModel
+            )
+        }
     }
 }
