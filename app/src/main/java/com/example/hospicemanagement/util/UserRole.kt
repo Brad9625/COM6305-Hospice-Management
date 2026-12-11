@@ -34,7 +34,10 @@ enum class UserRole {
         get() = this == ADMIN
 
     val canViewClinicalRecords: Boolean
-        get() = this == ADMIN || this == DOCTOR || this == NURSE
+        get() = this == DOCTOR || this == NURSE
+
+    val canManageClinicalRecords: Boolean
+        get() = this == DOCTOR || this == NURSE
 
     val canAccessProtectedNotes: Boolean
         get() = this == ADMIN

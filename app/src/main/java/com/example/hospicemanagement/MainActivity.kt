@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.hospicemanagement.ui.AppointmentScreen
+import com.example.hospicemanagement.ui.ClinicalRecordsScreen
 import com.example.hospicemanagement.ui.LoginScreen
 import com.example.hospicemanagement.ui.PatientRegistrationScreen
 import com.example.hospicemanagement.ui.theme.HospiceManagementTheme
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
 private fun HospiceApp(patientViewModel: PatientViewModel = viewModel()) {
     val role by patientViewModel.currentRole.collectAsState()
     var showAppointments by remember(role) { mutableStateOf(false) }
+    var showClinicalRecords by remember(role) { mutableStateOf(false) }
     if (role == null) {
         LoginScreen(viewModel = patientViewModel, onSignedIn = { })
     } else {
@@ -43,11 +45,18 @@ private fun HospiceApp(patientViewModel: PatientViewModel = viewModel()) {
                 patientViewModel = patientViewModel,
                 onBack = { showAppointments = false }
             )
+        } else if (showClinicalRecords && signedInRole.canViewClinicalRecords) {
+            ClinicalRecordsScreen(
+                role = signedInRole,
+                patientViewModel = patientViewModel,
+                onBack = { showClinicalRecords = false }
+            )
         } else {
             PatientRegistrationScreen(
                 role = signedInRole,
                 onSignOut = patientViewModel::signOut,
                 onOpenAppointments = { showAppointments = true },
+                onOpenClinicalRecords = { showClinicalRecords = true },
                 patientViewModel = patientViewModel
             )
         }

@@ -31,6 +31,7 @@ fun PatientRegistrationScreen(
     role: UserRole,
     onSignOut: () -> Unit,
     onOpenAppointments: () -> Unit,
+    onOpenClinicalRecords: () -> Unit,
     modifier: Modifier = Modifier,
     patientViewModel: PatientViewModel
 ) {
@@ -60,6 +61,9 @@ fun PatientRegistrationScreen(
             Button(onClick = onSignOut) { Text("Sign out") }
             if (role.canManageAppointments) {
                 OutlinedButton(onClick = onOpenAppointments) { Text("Appointments") }
+            }
+            if (role.canViewClinicalRecords) {
+                OutlinedButton(onClick = onOpenClinicalRecords) { Text("Clinical records") }
             }
 
             if (!role.canViewPatients) {

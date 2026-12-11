@@ -12,6 +12,6 @@ object HospitalDatabaseProvider {
             context.applicationContext,
             HospitalDatabase::class.java,
             "hospice_management.db"
-        ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
     }
 }

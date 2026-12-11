@@ -5,10 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hospicemanagement.data.AppointmentChangeResult
 import com.example.hospicemanagement.data.AppointmentRepository
+import com.example.hospicemanagement.data.ClinicalRecord
+import com.example.hospicemanagement.data.ClinicalRecordRepository
 import com.example.hospicemanagement.data.HospitalDatabaseProvider
 import com.example.hospicemanagement.data.Patient
 import com.example.hospicemanagement.data.PatientRepository
 import com.example.hospicemanagement.util.AppointmentValidator
+import com.example.hospicemanagement.util.ClinicalRecordValidator
 import com.example.hospicemanagement.util.OfflineSampleAuth
 import com.example.hospicemanagement.util.PatientValidator
 import com.example.hospicemanagement.util.UserRole
@@ -21,8 +24,12 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
     private val database = HospitalDatabaseProvider.get(application)
     private val repository = PatientRepository(database.patientDao())
     private val appointmentRepository = AppointmentRepository(database.appointmentDao())
+    private val clinicalRecordRepository = ClinicalRecordRepository(database.clinicalRecordDao())
 
     val currentRole = MutableStateFlow<UserRole?>(null)
+    val clinicalRecords = clinicalRecordRepository.records.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
     val appointments = appointmentRepository.appointments.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
@@ -40,6 +47,78 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
 
     fun signOut() {
         currentRole.value = null
+    }
+
+    fun saveClinicalRecord(
+        recordId: Int?,
+        patientId: Int,
+        symptoms: String,
+        observations: String,
+        careNotes: String,
+        carePlan: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val role = currentRole.value
+        if (role?.canManageClinicalRecords != true) {
+            onResult(false, "This role cannot create or update clinical records.")
+            return
+        }
+        val cleanSymptoms = symptoms.trim()
+        val cleanObservations = observations.trim()
+        val cleanCareNotes = careNotes.trim()
+        val cleanCarePlan = carePlan.trim()
+        if (!ClinicalRecordValidator.isValid(cleanSymptoms, cleanObservations, cleanCareNotes, cleanCarePlan)) {
+            onResult(false, "Enter at least one care-record field and stay within each character limit.")
+            return
+        }
+
+        viewModelScope.launch {
+            if (currentRole.value != role || currentRole.value?.canManageClinicalRecords != true) {
+                onResult(false, "Your clinical-record access has ended. Sign in again.")
+                return@launch
+            }
+            try {
+                if (database.patientDao().byId(patientId) == null) {
+                    onResult(false, "Select an existing patient before saving the care record.")
+                    return@launch
+                }
+                val now = System.currentTimeMillis()
+                if (recordId == null) {
+                    clinicalRecordRepository.insert(
+                        ClinicalRecord(
+                            patientId = patientId,
+                            symptoms = cleanSymptoms,
+                            observations = cleanObservations,
+                            careNotes = cleanCareNotes,
+                            carePlan = cleanCarePlan,
+                            createdByRole = role.name,
+                            updatedByRole = role.name,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                    onResult(true, "Care record saved on this device.")
+                } else {
+                    val existing = clinicalRecordRepository.findById(recordId)
+                    if (existing == null || existing.patientId != patientId) {
+                        onResult(false, "The care record could not be found for this patient.")
+                        return@launch
+                    }
+                    val updated = existing.copy(
+                        symptoms = cleanSymptoms,
+                        observations = cleanObservations,
+                        careNotes = cleanCareNotes,
+                        carePlan = cleanCarePlan,
+                        updatedByRole = role.name,
+                        updatedAt = now
+                    )
+                    val changed = clinicalRecordRepository.update(updated) == 1
+                    onResult(changed, if (changed) "Care record updated." else "The care record was not changed.")
+                }
+            } catch (_: Exception) {
+                onResult(false, "The care record could not be saved. Please try again.")
+            }
+        }
     }
 
     fun bookAppointment(patientId: Int, date: String, time: String, reason: String, onResult: (Boolean, String) -> Unit) {
