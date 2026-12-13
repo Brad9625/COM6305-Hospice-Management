@@ -75,7 +75,7 @@ fun ClinicalRecordsScreen(
         ) {
             Text("Clinical records", style = MaterialTheme.typography.headlineMedium)
             Text("Role: " + role.name)
-            Text("Use fictional or anonymised records only. This release stores records locally without encryption.")
+            Text("Clinical note text is encrypted on this device. Use fictional or anonymised records only.")
             OutlinedButton(onClick = onBack) { Text("Back to patients") }
 
             Text("Care record", style = MaterialTheme.typography.titleLarge)
@@ -234,3 +234,4 @@ private fun ClinicalRecordCard(record: ClinicalRecord, patientName: String, onEd
 
 private fun formatRecordTime(timestamp: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+

@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [Patient::class, Appointment::class, ClinicalRecord::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class HospitalDatabase : RoomDatabase() {
