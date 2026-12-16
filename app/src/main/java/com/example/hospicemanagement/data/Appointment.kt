@@ -7,13 +7,11 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "appointments",
-    foreignKeys = [ForeignKey(
-        entity = Patient::class,
-        parentColumns = ["id"],
-        childColumns = ["patientId"],
-        onDelete = ForeignKey.CASCADE
-    )],
-    indices = [Index("patientId")]
+    foreignKeys = [
+        ForeignKey(entity = Patient::class, parentColumns = ["id"], childColumns = ["patientId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = StaffAccount::class, parentColumns = ["id"], childColumns = ["assignedStaffAccountId"], onDelete = ForeignKey.SET_NULL)
+    ],
+    indices = [Index("patientId"), Index("assignedStaffAccountId")]
 )
 data class Appointment(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -21,5 +19,8 @@ data class Appointment(
     val date: String,
     val time: String,
     val reason: String,
-    val status: String = "BOOKED"
+    val status: String = "BOOKED",
+    val assignedStaffAccountId: Int? = null,
+    val completedAt: Long? = null,
+    val completedByRole: String? = null
 )

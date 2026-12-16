@@ -31,8 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.hospicemanagement.data.Appointment
 import com.example.hospicemanagement.data.Patient
+import com.example.hospicemanagement.data.StaffAccount
+import com.example.hospicemanagement.util.AppointmentValidator
 import com.example.hospicemanagement.util.UserRole
 import com.example.hospicemanagement.viewmodel.PatientViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AppointmentScreen(
@@ -42,8 +47,11 @@ fun AppointmentScreen(
 ) {
     val patients by patientViewModel.patients.collectAsState()
     val appointments by patientViewModel.appointments.collectAsState()
+    val staffAccounts by patientViewModel.staffAccounts.collectAsState()
     var selectedPatient by remember { mutableStateOf<Patient?>(null) }
     var patientMenuExpanded by remember { mutableStateOf(false) }
+    var selectedClinician by remember { mutableStateOf<StaffAccount?>(null) }
+    var clinicianMenuExpanded by remember { mutableStateOf(false) }
     var date by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
@@ -84,19 +92,32 @@ fun AppointmentScreen(
                     }
                 }
             }
+            if (role.canManageAppointments) {
+                Box {
+                    OutlinedButton(onClick = { clinicianMenuExpanded = true }) {
+                        Text(selectedClinician?.displayName ?: "Assign clinician (optional)")
+                    }
+                    DropdownMenu(expanded = clinicianMenuExpanded, onDismissRequest = { clinicianMenuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Leave unassigned") }, onClick = { selectedClinician = null; clinicianMenuExpanded = false })
+                        staffAccounts.filter { it.isActive && (it.role == UserRole.DOCTOR.name || it.role == UserRole.NURSE.name) }.forEach { staff ->
+                            DropdownMenuItem(text = { Text("${staff.displayName} · ${staff.role}") }, onClick = { selectedClinician = staff; clinicianMenuExpanded = false })
+                        }
+                    }
+                }
+            }
             OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(time, { time = it }, label = { Text("Time (HH:mm)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(reason, { reason = it }, label = { Text("Reason (fictional)") }, modifier = Modifier.fillMaxWidth())
             Button(enabled = selectedPatient != null, onClick = {
                 val patient = selectedPatient
                 if (patient != null) {
-                    patientViewModel.bookAppointment(patient.id, date, time, reason) { saved, result ->
+                    patientViewModel.bookAppointment(patient.id, date, time, reason, selectedClinician?.id) { saved, result ->
                         message = result
-                        if (saved) { date = ""; time = ""; reason = "" }
+                        if (saved) { date = ""; time = ""; reason = ""; selectedClinician = null }
                     }
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Book appointment") }
-            if (message.isNotBlank()) Text(message, color = if (message.startsWith("Conflict") || message.startsWith("Enter") || message.startsWith("Could")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            if (message.isNotBlank()) Text(message, color = if (message.startsWith("Conflict") || message.startsWith("Enter") || message.startsWith("Could") || message.startsWith("This visit")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 
             Text("Appointment diary", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(dateFilter, { dateFilter = it }, label = { Text("Filter by date prefix (e.g. 2027-01)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -116,6 +137,7 @@ fun AppointmentScreen(
                     appointment = appointment,
                     patientName = patientById[appointment.patientId]?.let { "${it.firstName} ${it.lastName}" } ?: "Unknown patient",
                     role = role,
+                    staffAccounts = staffAccounts,
                     patientViewModel = patientViewModel,
                     onReschedule = { editingAppointment = appointment },
                     onMessage = { message = it }
@@ -141,6 +163,7 @@ private fun AppointmentCard(
     appointment: Appointment,
     patientName: String,
     role: UserRole,
+    staffAccounts: List<StaffAccount>,
     patientViewModel: PatientViewModel,
     onReschedule: () -> Unit,
     onMessage: (String) -> Unit
@@ -150,12 +173,17 @@ private fun AppointmentCard(
             Text(patientName, style = MaterialTheme.typography.titleMedium)
             Text("${appointment.date} at ${appointment.time} · ${appointment.status}")
             Text("Reason: ${appointment.reason}")
+            val assignedClinician = staffAccounts.firstOrNull { it.id == appointment.assignedStaffAccountId }
+            Text("Clinician: ${assignedClinician?.displayName ?: "Unassigned"}")
+            if (appointment.completedAt != null) Text("Visit recorded ${formatVisitTime(appointment.completedAt)} by ${appointment.completedByRole ?: "staff"}")
             if (appointment.status == "BOOKED") {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onReschedule) { Text("Reschedule") }
                     TextButton(onClick = { patientViewModel.cancelAppointment(appointment.id, onMessage) }) { Text("Cancel") }
                     if (role.canCompleteAppointments) {
-                        TextButton(onClick = { patientViewModel.completeAppointment(appointment.id, onMessage) }) { Text("Complete") }
+                        val visitIsUpcoming = AppointmentValidator.isFutureSlot(appointment.date, appointment.time)
+                        TextButton(enabled = !visitIsUpcoming, onClick = { patientViewModel.completeAppointment(appointment.id, onMessage) }) { Text("Record visit") }
+                        if (visitIsUpcoming) Text("Visit can be recorded after its scheduled time.", style = MaterialTheme.typography.bodySmall)
                     }
                     if (role.canDeleteAppointments) {
                         TextButton(onClick = { patientViewModel.deleteAppointment(appointment.id, onMessage) }) { Text("Delete") }
@@ -187,3 +215,6 @@ private fun RescheduleDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+private fun formatVisitTime(timestamp: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+

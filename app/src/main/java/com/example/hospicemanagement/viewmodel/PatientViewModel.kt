@@ -10,6 +10,8 @@ import com.example.hospicemanagement.data.ClinicalRecordRepository
 import com.example.hospicemanagement.data.HospitalDatabaseProvider
 import com.example.hospicemanagement.data.Patient
 import com.example.hospicemanagement.data.PatientRepository
+import com.example.hospicemanagement.data.StaffAccount
+import com.example.hospicemanagement.data.StaffAccountRepository
 import com.example.hospicemanagement.util.AppointmentValidator
 import com.example.hospicemanagement.util.ClinicalRecordValidator
 import com.example.hospicemanagement.util.OfflineSampleAuth
@@ -25,8 +27,11 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
     private val repository = PatientRepository(database.patientDao())
     private val appointmentRepository = AppointmentRepository(database.appointmentDao())
     private val clinicalRecordRepository = ClinicalRecordRepository(database.clinicalRecordDao())
+    private val staffAccountRepository = StaffAccountRepository(database.staffAccountDao())
 
     val currentRole = MutableStateFlow<UserRole?>(null)
+    private val currentUsername = MutableStateFlow<String?>(null)
+    val staffAccounts = staffAccountRepository.accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val clinicalRecords = clinicalRecordRepository.records.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
@@ -39,16 +44,53 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
         emptyList()
     )
 
-    fun signIn(username: String, password: String): Boolean {
-        val role = OfflineSampleAuth.login(username, password) ?: return false
-        currentRole.value = role
-        return true
+    fun signIn(username: String, password: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val role = try {
+                staffAccountRepository.ensureSampleAccounts()
+                staffAccountRepository.authenticate(username, password)
+            } catch (_: Exception) {
+                null
+            }
+            if (role != null) {
+                currentUsername.value = username.trim().lowercase()
+                currentRole.value = role
+            }
+            onResult(role != null)
+        }
     }
 
     fun signOut() {
         currentRole.value = null
+        currentUsername.value = null
     }
 
+    fun addStaffAccount(staffId: String, name: String, username: String, password: String, role: UserRole, onResult: (Boolean, String) -> Unit) {
+        if (currentRole.value != UserRole.ADMIN) { onResult(false, "Only an administrator can manage staff accounts."); return }
+        viewModelScope.launch {
+            val result = try { staffAccountRepository.add(staffId, name, username, password, role) }
+            catch (_: Exception) { "The staff account could not be saved. Check that its ID and username are unique." }
+            onResult(result == null, result ?: "Staff account added.")
+        }
+    }
+
+    fun updateStaffAccount(account: StaffAccount, staffId: String, name: String, username: String, password: String, role: UserRole, onResult: (Boolean, String) -> Unit) {
+        if (currentRole.value != UserRole.ADMIN) { onResult(false, "Only an administrator can manage staff accounts."); return }
+        viewModelScope.launch {
+            val result = try { staffAccountRepository.update(account.id, staffId, name, username, password, role, currentUsername.value) }
+            catch (_: Exception) { "The staff account could not be updated. Check that its ID and username are unique." }
+            onResult(result == null, result ?: "Staff account updated.")
+        }
+    }
+
+    fun setStaffAccountActive(accountId: Int, active: Boolean, onResult: (Boolean, String) -> Unit) {
+        if (currentRole.value != UserRole.ADMIN) { onResult(false, "Only an administrator can manage staff accounts."); return }
+        viewModelScope.launch {
+            val result = try { staffAccountRepository.setActive(accountId, active, currentUsername.value) }
+            catch (_: Exception) { "The staff account status could not be changed." }
+            onResult(result == null, result ?: if (active) "Staff account activated." else "Staff account deactivated.")
+        }
+    }
     fun saveClinicalRecord(
         recordId: Int?,
         patientId: Int,
@@ -121,22 +163,17 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun bookAppointment(patientId: Int, date: String, time: String, reason: String, onResult: (Boolean, String) -> Unit) {
-        if (currentRole.value?.canManageAppointments != true) {
-            onResult(false, "This role cannot manage appointments.")
-            return
+    fun bookAppointment(patientId: Int, date: String, time: String, reason: String, assignedStaffAccountId: Int? = null, onResult: (Boolean, String) -> Unit) {
+        if (currentRole.value?.canManageAppointments != true) { onResult(false, "This role cannot manage appointments."); return }
+        if (assignedStaffAccountId != null && staffAccounts.value.none { it.id == assignedStaffAccountId && it.isActive && (it.role == UserRole.DOCTOR.name || it.role == UserRole.NURSE.name) }) {
+            onResult(false, "Choose an active doctor or nurse for this visit."); return
         }
-        if (!AppointmentValidator.isValid(date, time, reason)) {
-            onResult(false, "Enter a future date, a valid 24-hour time, and a reason.")
-            return
-        }
+        if (!AppointmentValidator.isValid(date, time, reason)) { onResult(false, "Enter a future date, a valid 24-hour time, and a reason."); return }
         viewModelScope.launch {
             try {
-                val booked = appointmentRepository.book(patientId, date.trim(), time.trim(), reason.trim())
+                val booked = appointmentRepository.book(patientId, date.trim(), time.trim(), reason.trim(), assignedStaffAccountId)
                 onResult(booked, if (booked) "Appointment booked." else "Conflict: this patient already has a booking at that time.")
-            } catch (_: Exception) {
-                onResult(false, "Could not book the appointment. Check the selected patient.")
-            }
+            } catch (_: Exception) { onResult(false, "Could not book the appointment. Check the selected patient.") }
         }
     }
 
@@ -171,12 +208,20 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun completeAppointment(id: Int, onResult: (String) -> Unit) {
-        if (currentRole.value?.canCompleteAppointments != true) {
-            onResult("This role cannot complete appointments.")
-            return
-        }
+        val role = currentRole.value
+        if (role?.canCompleteAppointments != true) { onResult("This role cannot complete appointments."); return }
         viewModelScope.launch {
-            onResult(if (appointmentRepository.complete(id) == 1) "Appointment completed." else "Appointment is no longer booked.")
+            val appointment = appointmentRepository.findById(id)
+            if (appointment == null || appointment.status != "BOOKED") {
+                onResult("This appointment is no longer booked.")
+                return@launch
+            }
+            if (AppointmentValidator.isFutureSlot(appointment.date, appointment.time)) {
+                onResult("This visit cannot be recorded before its scheduled time.")
+                return@launch
+            }
+            val changed = appointmentRepository.complete(id, System.currentTimeMillis(), role.name)
+            onResult(if (changed == 1) "Visit recorded as completed." else "This appointment is no longer booked.")
         }
     }
 
@@ -245,4 +290,6 @@ class PatientViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 }
+
+
 

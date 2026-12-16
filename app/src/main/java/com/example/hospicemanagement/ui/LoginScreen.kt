@@ -20,48 +20,26 @@ import androidx.compose.ui.unit.dp
 import com.example.hospicemanagement.viewmodel.PatientViewModel
 
 @Composable
-fun LoginScreen(
-    viewModel: PatientViewModel,
-    onSignedIn: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+fun LoginScreen(viewModel: PatientViewModel, onSignedIn: () -> Unit, modifier: Modifier = Modifier) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-
-    Column(
-        modifier = modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    var signingIn by remember { mutableStateOf(false) }
+    Column(modifier = modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Staff sign-in", style = MaterialTheme.typography.headlineMedium)
         Text("Offline sample accounts: admin, doctor, nurse, assistant, reception")
-        Text("Sample passwords: Admin123!, Doctor123!, Nurse123!, Assistant123!, Reception123!")
-        Text("Sample accounts only. Use fictional or anonymised data; this is not production authentication.")
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text("Username") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+        Text("Offline sample accounts only. This local sign-in is for demonstration and is not production authentication.")
+        Text("Use fictional or anonymised records only.")
+        OutlinedTextField(username, { username = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-        Button(onClick = {
-            if (viewModel.signIn(username, password)) {
-                error = ""
-                onSignedIn()
-            } else {
-                error = "Sign-in failed. Check the sample username and password."
+        Button(enabled = !signingIn, onClick = {
+            signingIn = true
+            viewModel.signIn(username, password) { success ->
+                signingIn = false
+                if (success) { error = ""; password = ""; onSignedIn() }
+                else error = "Sign-in failed. Check the account details and status."
             }
-        }) {
-            Text("Log in")
-        }
+        }) { Text(if (signingIn) "Signing in..." else "Log in") }
     }
 }

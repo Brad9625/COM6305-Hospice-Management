@@ -1,6 +1,6 @@
 # Release Plan
 
-This plan divides development into five releases. Each release will be committed and tagged after its scope has been implemented and checked. The project history will reflect work completed from this point onward; it will not imply that these stages were completed earlier.
+The assessment requires Release 0 and four subsequent releases (Releases 0–4). This project includes Release 5 as an additional release for remaining staff and visit workflows. Each release will be committed and tagged after its scope has been implemented and checked. The project history will reflect work completed from this point onward; it will not imply that these stages were completed earlier.
 
 ## Release 0: Requirements and Secure Design
 
@@ -20,8 +20,17 @@ This release will implement authorised clinical workflows for creating, viewing,
 
 ## Release 4: Advanced Security and Assurance
 
-This release will strengthen protection of sensitive records, key management, session handling, audit information, and any configured application-integrity or server controls. It will include security and functional testing, remediation of issues found, and a record of remaining limitations. It is ready when the selected controls have been checked, findings and fixes are documented, and the final build and demonstration are prepared.
+This release added encryption for clinical records and uses Android Keystore to protect the encryption key. The app signs staff out after it has been in the background for two minutes, and app data is excluded from backups. Existing care records stayed available after the database update.
+
+The build succeeded. I checked that the clinical record data was encrypted, the timeout worked, and the Receptionist could not access clinical records. The app does not have a tamper-resistant audit trail, server sign-in, or app-integrity checks. Patient and appointment details are not encrypted. These limits are documented.
+
+## Release 5: Staff and Visit Management
+
+This extra release will add the staff and visit features that are still missing. The administrator will be able to add, view, edit, and deactivate staff accounts. Each account will have a staff ID, username or email, role, active status, and dates showing when it was added and last updated. The app will use the account’s role and status to decide what the user can access.
+
+Staff will also be able to link an appointment to a clinician and record when the visit has taken place. This release is ready when the staff details are validated, only the administrator can manage accounts, inactive accounts are blocked, and a fictional visit can be saved and viewed. The sample accounts use fixed credentials for this local coursework demonstration and are not production authentication.
 
 ## Evidence for each release
 
 Each release will have dated Git commits, a GitHub release or tag, a short summary of completed changes, and relevant test or demonstration evidence. Any feature that is incomplete or not configured will be identified as a limitation rather than presented as complete.
+

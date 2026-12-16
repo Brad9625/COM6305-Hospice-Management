@@ -11,11 +11,8 @@ enum class AppointmentChangeResult { SUCCESS, CONFLICT, NOT_BOOKED }
 
 @Dao
 interface AppointmentDao {
-    @Insert
-    suspend fun insert(appointment: Appointment)
-
-    @Update
-    suspend fun update(appointment: Appointment)
+    @Insert suspend fun insert(appointment: Appointment)
+    @Update suspend fun update(appointment: Appointment)
 
     @Query("SELECT * FROM appointments ORDER BY date, time, id")
     fun observeAll(): Flow<List<Appointment>>
@@ -32,8 +29,8 @@ interface AppointmentDao {
     @Query("UPDATE appointments SET status = 'CANCELLED' WHERE id = :id AND status = 'BOOKED'")
     suspend fun cancel(id: Int): Int
 
-    @Query("UPDATE appointments SET status = 'COMPLETED' WHERE id = :id AND status = 'BOOKED'")
-    suspend fun complete(id: Int): Int
+    @Query("UPDATE appointments SET status = 'COMPLETED', completedAt = :completedAt, completedByRole = :completedByRole WHERE id = :id AND status = 'BOOKED'")
+    suspend fun complete(id: Int, completedAt: Long, completedByRole: String): Int
 
     @Query("DELETE FROM appointments WHERE id = :id")
     suspend fun delete(id: Int): Int
@@ -50,7 +47,6 @@ interface AppointmentDao {
         val existing = findById(id) ?: return AppointmentChangeResult.NOT_BOOKED
         if (existing.status != "BOOKED") return AppointmentChangeResult.NOT_BOOKED
         if (countBookedSlot(existing.patientId, date, time, id) > 0) return AppointmentChangeResult.CONFLICT
-        return if (updateSlot(id, date, time) == 1) AppointmentChangeResult.SUCCESS
-        else AppointmentChangeResult.NOT_BOOKED
+        return if (updateSlot(id, date, time) == 1) AppointmentChangeResult.SUCCESS else AppointmentChangeResult.NOT_BOOKED
     }
 }
