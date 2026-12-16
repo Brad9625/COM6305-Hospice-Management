@@ -52,7 +52,7 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         rows.forEach { row ->
             db.execSQL(
                 "UPDATE clinical_records SET symptoms = ?, observations = ?, careNotes = ?, carePlan = ? WHERE id = ?",
-                arrayOf(
+                arrayOf<Any?>(
                     encryptIfNeeded(row.symptoms),
                     encryptIfNeeded(row.observations),
                     encryptIfNeeded(row.careNotes),
